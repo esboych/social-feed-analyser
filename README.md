@@ -41,7 +41,7 @@ The system uses a hybrid architecture:
 - Python 3.10+
 - Poetry
 - Docker and Docker Compose (for Weaviate)
-- TwitterAPI.io API key
+- A timeline provider key (see configuration below)
 - OpenAI API key
 - Telegram Bot Token (optional)
 
@@ -85,6 +85,11 @@ The system uses a hybrid architecture:
 ```bash
 # Using the CLI command defined in pyproject.toml
 poetry run twitter-sentiment start
+
+# Opt in to a paid timeline provider after setting BLIPBIRD_API_KEY.
+# Each poll reads one page per account. All returned posts are billed
+# before local ID and keyword filtering. Older pages are not backfilled.
+poetry run twitter-sentiment start --blipbird
 
 # Or using the module directly
 poetry run python -m twitter_sentiment.main start
@@ -139,7 +144,8 @@ options:
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| TWITTERAPI_KEY | TwitterAPI.io API key | Required |
+| TWITTERAPI_KEY | Legacy TwitterAPI.io key (service discontinued) | Legacy mode |
+| BLIPBIRD_API_KEY | Separate timeline key for `--blipbird` | Opt-in |
 | OPENAI_API_KEY | OpenAI API key | Required |
 | OPENAI_MODEL | OpenAI model for sentiment analysis | gpt-3.5-turbo-instruct |
 | WEAVIATE_URL | Weaviate instance URL | http://localhost:8080 |

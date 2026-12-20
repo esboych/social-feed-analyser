@@ -1,4 +1,5 @@
 import logging
+import os
 import time
 from datetime import datetime
 from typing import Dict, List, Optional
@@ -14,7 +15,8 @@ class TwitterMonitor:
     to efficiently handle multiple accounts.
     """
     
-    def __init__(self, api_key: str, accounts: List[str], crypto_keywords: List[str]):
+    def __init__(self, api_key: Optional[str], accounts: List[str], crypto_keywords: List[str],
+                 *, blipbird: bool = False):
         """Initialize the Twitter monitor.
         
         Args:
@@ -23,6 +25,13 @@ class TwitterMonitor:
             crypto_keywords: List of cryptocurrency keywords to filter tweets by
         """
         self.logger = logging.getLogger(__name__)
+        self.blipbird = blipbird
+        if blipbird:
+            if api_key is not None:
+                raise ValueError("Pass None for api_key when using BLIPBIRD_API_KEY")
+            api_key = os.getenv("BLIPBIRD_API_KEY", "").strip()
+            if not api_key:
+                raise ValueError("BLIPBIRD_API_KEY is required")
         self.api_key = api_key
         self.accounts = accounts
         self.crypto_keywords = crypto_keywords
@@ -61,11 +70,18 @@ class TwitterMonitor:
         if since_id:
             params["since_id"] = since_id
             
+        if self.blipbird:
+            if limit <= 0:
+                return []
+            url = "https://api.blipbird.com/twitter/user/last_tweets"
+            params = {"userName": username}
+
         # Make request
         try:
             self.logger.debug(f"Fetching tweets for {username} with params {params}")
             
-            response = requests.request("GET", url, headers=self.headers, params=params)
+            response = requests.request("GET", url, headers=self.headers, params=params,
+                                        timeout=30, allow_redirects=False)
             
             if response.status_code == 200:
                 # Extract tweets from response
@@ -80,6 +96,15 @@ class TwitterMonitor:
                         # Get tweets from the correct nested location
                         if "tweets" in data_obj:
                             tweets = data_obj["tweets"]
+                            if self.blipbird:
+                                # Timeline results can start with a pinned post. Compare numeric IDs,
+                                # not page positions, so it cannot move the poll checkpoint backwards.
+                                last_id = int(since_id or 0)
+                                tweets = sorted(
+                                    (t for t in tweets if str(t.get("id")).isdigit()
+                                     and int(t["id"]) > last_id),
+                                    key=lambda t: int(t["id"]), reverse=True,
+                                )[:limit]
                             self.logger.debug(f"Found {len(tweets)} tweets for {username}")
                             
                             # Filter by keywords if specified
@@ -103,11 +128,9 @@ class TwitterMonitor:
                     
                 except Exception as e:
                     self.logger.error(f"Error parsing response for {username}: {e}")
-                    self.logger.error(f"Response preview: {response.text[:200]}...")
                     return []
             else:
                 self.logger.error(f"Error fetching tweets for {username}: Status {response.status_code}")
-                self.logger.error(f"Response: {response.text[:150]}...")
                 return []
                 
         except requests.RequestException as e:

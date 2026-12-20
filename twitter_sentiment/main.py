@@ -58,6 +58,7 @@ def main():
     """Main application entry point."""
     # Parse command line arguments
     parser = argparse.ArgumentParser(description="Twitter Sentiment Analysis")
+    parser.add_argument("--blipbird", action="store_true", help="Use BLIPBIRD_API_KEY for paid timeline reads")
     parser.add_argument("--debug", action="store_true", help="Enable debug logging")
     parser.add_argument("--config", help="Path to config file")
     parser.add_argument("command", choices=["start", "test_twitter", "test_sentiment", "test_weaviate", "test_notify"], 
@@ -75,11 +76,15 @@ def main():
     # Load settings
     settings = load_settings()
     
+    if args.blipbird and args.command in ("start", "test_twitter") and not os.getenv("BLIPBIRD_API_KEY", "").strip():
+        parser.error("--blipbird requires BLIPBIRD_API_KEY")
+
     # Process command
     if args.command == "test_twitter":
         # Test Twitter API
         monitor = TwitterMonitor(
-            api_key=settings['twitterapi_key'],
+            api_key=None if args.blipbird else settings['twitterapi_key'],
+            blipbird=args.blipbird,
             accounts=["elonmusk", "VitalikButerin"],  # Test with known accounts
             crypto_keywords=settings['target_keywords']
         )
@@ -152,7 +157,8 @@ def main():
         
         # Initialize components
         monitor = TwitterMonitor(
-            api_key=settings['twitterapi_key'],
+            api_key=None if args.blipbird else settings['twitterapi_key'],
+            blipbird=args.blipbird,
             accounts=accounts,
             crypto_keywords=settings['target_keywords']
         )
